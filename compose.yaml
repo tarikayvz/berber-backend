@@ -1,0 +1,49 @@
+name: berberapp
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: berber_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d berber_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [berber_network]
+  backend:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/berber_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      SPRING_PROFILES_ACTIVE: ${BERBER_PROFILE:-docker-dev}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      LOG_PATH: /app/logs
+      TZ: Europe/Istanbul
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--max-time", "5", "http://127.0.0.1:8081/api/hello"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 90s
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8081}:8081"
+    volumes:
+      - backend_logs:/app/logs
+    networks: [berber_network]
+volumes:
+  postgres_data:
+  backend_logs:
+networks:
+  berber_network:
+    driver: bridge
